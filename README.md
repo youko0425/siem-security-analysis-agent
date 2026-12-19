@@ -6,8 +6,6 @@
 
 **課程專案作者與維護者**　陳品蓉（Elaine，[youko0425](https://github.com/youko0425)）
 
-本發布以 PonyWeng 的 `codex/mini-siem-backup-20260915` 分支提交 `f48497ba00c2d7a14ba7d6aebd861e95787dc2c5` 為基準，保留原平台、原儀表板和既有對話功能。原始 Apache 日誌機器學習偵測源自 Walid Daboubi，隨附原始 [MIT 授權與版權聲明](LICENCE)。 [上游提交](https://github.com/PonyWeng/YZU-NCU-SOC-Agent-Integrating-ML-and-Agentic-AI-for-Automated-Web-Intrusion-Detection-and-Response/commit/f48497ba00c2d7a14ba7d6aebd861e95787dc2c5)
-
 發布範圍為防禦平台。示範靶機、攻擊工具、原始與標註資料、樣本型 KNN 模型和執行環境資料屬於上游或原部署。首次建立資料庫時，需用自己的 `SIEM_ADMIN_PASSWORD` 建立管理員。
 
 ## 功能
