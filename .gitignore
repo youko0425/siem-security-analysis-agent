@@ -1,0 +1,39 @@
+# Credentials — never commit
+.env
+secrets.env
+*.secrets.env
+runtime/
+.pytest_cache/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Runtime state (auto-generated, not source)
+last_offset.txt
+processed_ids.txt
+prediction_output.json
+blacklist.json
+*_out.txt
+
+# Apache logs (can be large, generated at runtime)
+apache-logs/
+protected_services/logs/
+
+# RAG vector database (rebuilt on container start)
+RAG/db/
+
+# Legacy scratch and local experiments
+temp_files/
+
+# Claude Code memory
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Excluded operational test scripts
+/attack_scripts.py
+/rule_coverage_attack.py

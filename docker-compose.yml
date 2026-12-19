@@ -1,0 +1,124 @@
+name: ${COMPOSE_PROJECT_NAME:-smart-web-guardian-siem}
+
+x-waf-common: &waf-common
+  image: ghcr.io/coreruleset/modsecurity-crs:4.25-apache-lts
+  restart: unless-stopped
+  environment: &waf-environment
+    PORT: "8080"
+    MODSEC_RULE_ENGINE: DetectionOnly
+    MODSEC_AUDIT_ENGINE: RelevantOnly
+    MODSEC_AUDIT_LOG_FORMAT: JSON
+    MODSEC_AUDIT_LOG: /var/log/modsecurity/audit.jsonl
+    MODSEC_AUDIT_LOG_PARTS: ABFHZ
+    BLOCKING_PARANOIA: "1"
+    DETECTION_PARANOIA: "1"
+    ANOMALY_INBOUND: "5"
+    ANOMALY_OUTBOUND: "4"
+    PROXY_PRESERVE_HOST: "On"
+    # cloudflared supplies the actual public visitor address on normal traffic.
+    REMOTEIP_HEADER: CF-Connecting-IP
+
+services:
+  waf-log-init:
+    image: busybox:1.36
+    restart: "no"
+    command: >
+      sh -c 'touch /logs/apache/audit.jsonl /logs/flask/audit.jsonl /logs/django/audit.jsonl &&
+      chmod 0666 /logs/apache/audit.jsonl /logs/flask/audit.jsonl /logs/django/audit.jsonl'
+    volumes:
+      - waf-apache-logs:/logs/apache
+      - waf-flask-logs:/logs/flask
+      - waf-django-logs:/logs/django
+
+  siem:
+    build: .
+    image: smart-web-guardian-siem:local
+    restart: unless-stopped
+    env_file:
+      - path: secrets.env
+        required: false
+    environment:
+      SIEM_DB_PATH: /app/runtime/siem.sqlite3
+      MODEL_PATH: /app/MODELS/model_RandomForestClassifier.pkl
+      ACCESS_LOG: /app/apache-logs/access.log
+      SIEM_BLACKLIST_PATH: /app/runtime/blacklist.json
+      SIEM_HTACCESS_PATH: /app/htdocs/.htaccess
+      SIEM_ALLOW_REMOTE: "true"
+      SIEM_ALLOWED_HOSTS: "${SIEM_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1]}"
+      SIEM_PUBLIC_ORIGIN: "${SIEM_PUBLIC_ORIGIN:-}"
+      SIEM_DEPLOYMENT_HOST: "${SIEM_DEPLOYMENT_HOST:-}"
+      APACHE_WAF_PORT: "${APACHE_WAF_PORT:-80}"
+      FLASK_WAF_PORT: "${FLASK_WAF_PORT:-8081}"
+      DJANGO_WAF_PORT: "${DJANGO_WAF_PORT:-8082}"
+      APACHE_PUBLIC_URL: "${APACHE_PUBLIC_URL:-}"
+      FLASK_PUBLIC_URL: "${FLASK_PUBLIC_URL:-}"
+      DJANGO_PUBLIC_URL: "${DJANGO_PUBLIC_URL:-}"
+      SIEM_SESSION_HOURS: "${SIEM_SESSION_HOURS:-12}"
+      SIEM_IDLE_TIMEOUT_MINUTES: "${SIEM_IDLE_TIMEOUT_MINUTES:-30}"
+      SIEM_IDLE_WARNING_MINUTES: "${SIEM_IDLE_WARNING_MINUTES:-5}"
+    ports:
+      - "${SIEM_BIND_IP:-127.0.0.1}:${SIEM_PORT:-8000}:8000"
+      - "${LINE_BIND_IP:-127.0.0.1}:${LINE_PORT:-8002}:8002"
+    volumes:
+      - siem-runtime:/app/runtime
+      - apache-logs:/app/apache-logs
+      - flask-logs:/app/protected_services/logs/flask
+      - django-logs:/app/protected_services/logs/django
+      - waf-apache-logs:/app/protected_services/logs/waf/apache
+      - waf-flask-logs:/app/protected_services/logs/waf/flask
+      - waf-django-logs:/app/protected_services/logs/waf/django
+      - ./htdocs:/app/htdocs
+
+  waf-apache:
+    <<: *waf-common
+    profiles: [external-waf]
+    depends_on:
+      waf-log-init:
+        condition: service_completed_successfully
+    ports: ["${WAF_BIND_IP:-127.0.0.1}:${APACHE_WAF_PORT:-80}:8080"]
+    environment:
+      <<: *waf-environment
+      SERVER_NAME: apache.local
+      BACKEND: ${APACHE_WAF_BACKEND:-http://example.invalid}
+    volumes:
+      - waf-apache-logs:/var/log/modsecurity
+      - ./protected_services/waf/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf:/etc/modsecurity.d/owasp-crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf:ro
+
+  waf-flask:
+    <<: *waf-common
+    profiles: [external-waf]
+    depends_on:
+      waf-log-init:
+        condition: service_completed_successfully
+    ports: ["${WAF_BIND_IP:-127.0.0.1}:${FLASK_WAF_PORT:-8081}:8080"]
+    environment:
+      <<: *waf-environment
+      SERVER_NAME: flask.local
+      BACKEND: ${FLASK_WAF_BACKEND:-http://example.invalid}
+    volumes:
+      - waf-flask-logs:/var/log/modsecurity
+      - ./protected_services/waf/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf:/etc/modsecurity.d/owasp-crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf:ro
+
+  waf-django:
+    <<: *waf-common
+    profiles: [external-waf]
+    depends_on:
+      waf-log-init:
+        condition: service_completed_successfully
+    ports: ["${WAF_BIND_IP:-127.0.0.1}:${DJANGO_WAF_PORT:-8082}:8080"]
+    environment:
+      <<: *waf-environment
+      SERVER_NAME: django.local
+      BACKEND: ${DJANGO_WAF_BACKEND:-http://example.invalid}
+    volumes:
+      - waf-django-logs:/var/log/modsecurity
+      - ./protected_services/waf/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf:/etc/modsecurity.d/owasp-crs/rules/RESPONSE-999-EXCLUSION-RULES-AFTER-CRS.conf:ro
+
+volumes:
+  siem-runtime:
+  apache-logs:
+  flask-logs:
+  django-logs:
+  waf-apache-logs:
+  waf-flask-logs:
+  waf-django-logs:
